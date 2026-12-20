@@ -29,16 +29,30 @@ const Engine = (() => {
     p.groups.forEach(g=>{ checkId(g); checkName(g); if (!Array.isArray(g.members) || g.members.some(id=>!modelIds.has(id))) throw Error('Invalid group'); });
     p.tracks.forEach(t=>{ checkId(t); checkName(t); });
     const targets = new Set([...modelIds,...p.groups.map(g=>g.id)]), tracks = new Set(p.tracks.map(t=>t.id));
-    p.clips.forEach(c=>{ checkId(c); if (!targets.has(c.target) || !types.includes(c.type) || !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start<0 || c.end<=c.start || c.end>p.duration || !Number.isFinite(c.speed) || c.speed<0.1 || c.speed>20 || !/^#[0-9a-f]{6}$/i.test(c.color) || (c.driver && !tracks.has(c.driver))) throw Error('Invalid effect'); });
+    p.clips.forEach(c=>{ checkId(c); if (!targets.has(c.target) || !types.includes(c.type) || !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start<0 || c.end<=c.start || c.end>p.duration || !Number.isFinite(c.speed) || c.speed<0.1 || c.speed>20 || !/^#[0-9a-f]{6}$/i.test(c.color) || (c.driver && !tracks.has(c.driver)) || (c.band && !['full','bass','mid','treble'].includes(c.band))) throw Error('Invalid effect'); });
     return p;
   }
   function targets(p,id) { const g=p.groups.find(g=>g.id===id); return g ? g.members : [id]; }
+
+  // Approximate broad frequency energy, not source separation.
+  function bandLevel(data, sampleRate, time, band='full') {
+    const center=Math.floor(time*sampleRate);
+    if (!data || !Number.isFinite(center) || center<0 || center>=data.length) return 0;
+    const aLow=1-Math.exp(-2*Math.PI*250/sampleRate), aHigh=1-Math.exp(-2*Math.PI*4000/sampleRate);
+    const start=Math.max(0,center-2560), measure=Math.max(0,center-512), end=Math.min(data.length,center+512);
+    let low=0, high=0, sum=0, count=0;
+    for (let i=start;i<end;i++) {
+      const x=data[i]; low+=aLow*(x-low); high+=aHigh*(x-high);
+      if (i>=measure) { const v=band==='bass'?low:band==='mid'?high-low:band==='treble'?x-high:x; sum+=v*v; count++; }
+    }
+    return count?clamp(Math.sqrt(sum/count)*3,0,1):0;
+  }
   function scene(p,time,level) {
     const result = Object.fromEntries(p.models.map(m=>[m.id,{color:'#344358',intensity:0.16,type:'off',phase:0}]));
     for (const c of p.clips) {
       if (time<c.start || time>=c.end) continue;
       const phase=(time-c.start)*c.speed;
-      const intensity=c.type==='pulse' ? 0.15+0.85*(0.5+0.5*Math.sin(phase*2*Math.PI)) : c.type==='audio' ? clamp(level(c.driver)||0,0,1) : 1;
+      const intensity=c.type==='pulse' ? 0.15+0.85*(0.5+0.5*Math.sin(phase*2*Math.PI)) : c.type==='audio' ? clamp(level(c.driver,c.band||'full')||0,0,1) : 1;
       for (const id of targets(p,c.target)) if (result[id]) result[id]={color:c.color,intensity,type:c.type,phase};
     }
     return result;
@@ -47,6 +61,6 @@ const Engine = (() => {
     const colors=['#61e5d1','#ff6b78','#ffe38f','#78a9ff'], types=['pulse','chase','on','pulse'];
     return p.models.flatMap((m,i)=>Array.from({length:4},(_,j)=>({id:uid(),target:m.id,type:types[(i+j)%4],start:p.duration*j/4,end:p.duration*(j+1)/4,color:colors[(i+j)%4],speed:0.6+i%3*0.3,driver:''})));
   }
-  return {shapes,types,uid,clamp,demo,validate,targets,scene,plan};
+  return {shapes,types,uid,clamp,demo,validate,targets,bandLevel,scene,plan};
 })();
 if (typeof module !== 'undefined') module.exports=Engine;

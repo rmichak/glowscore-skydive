@@ -11,3 +11,14 @@ assert.throws(()=>E.validate({...p,groups:[{id:'broken',name:'Broken',members:['
 const saved=JSON.parse(JSON.stringify(p)); E.validate(saved); assert.deepEqual(saved,p);
 p.clips=E.plan(p); E.validate(p); assert.equal(p.clips.length,p.models.length*4); assert.equal(E.scene(p,30,()=>0).roof.type,'on');
 console.log('Engine tests passed');
+// Synthetic tones verify the approximate energy bands, not instrument separation.
+const sr=48000, tone=f=>Float32Array.from({length:sr},(_,i)=>0.2*Math.sin(2*Math.PI*f*i/sr));
+const bassTone=tone(80), midTone=tone(1000), highTone=tone(8000);
+assert.ok(E.bandLevel(bassTone,sr,0.5,'bass') > E.bandLevel(bassTone,sr,0.5,'treble')*5);
+assert.ok(E.bandLevel(highTone,sr,0.5,'treble') > E.bandLevel(highTone,sr,0.5,'bass')*10);
+assert.ok(E.bandLevel(midTone,sr,0.5,'mid') > E.bandLevel(midTone,sr,0.5,'bass'));
+assert.equal(E.bandLevel(highTone,sr,1,'full'),0);
+const audio={id:'a',target:'roof',type:'audio',start:0,end:1,color:'#ffffff',speed:1,driver:'',band:'bass'};
+assert.throws(()=>E.validate({...p,clips:[{...audio,band:'vocal'}]}));
+let received; E.scene({...p,clips:[audio]},0.5,(_,band)=>{received=band;return 0.2}); assert.equal(received,'bass');
+console.log('Frequency band tests passed');

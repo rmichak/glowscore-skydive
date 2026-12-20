@@ -11,7 +11,7 @@ Open http://127.0.0.1:8765/ in Chrome. The app does not require dependencies or 
 ## What works
 - A sample house, shape models and groups; add, rename, edit geometry/membership, remove and undo in the current session. The preview is illustrative, not a calibrated pixel model.
 - Timeline effects (on, pulse, chase and audio-driven intensity), with target, start, end, color, speed and optional imported audio track. Select a row and add an effect; select a clip to edit it. Overlapping clips resolve in array order (later clips win).
-- Playback with imported audio and a visual playhead. An audio-driven effect uses the selected track's measured amplitude. Multiple separately prepared audio files can be imported; this is not source separation.
+- Playback with imported audio and a visual playhead. An audio-driven effect can use full-mix, bass, mid or treble energy from the selected track. These are broad overlapping one-pole frequency estimates from the first audio channel, not isolated instruments or vocals. Multiple separately prepared audio files can also be imported; there is no source separation.
 - A deterministic rule-based starter plan, explicitly not AI. It replaces effects after confirmation.
 - Local browser storage of project metadata and explicit JSON export/open. Media bytes are not saved in the JSON or browser storage; reconnect tracks after reopening. Reference video can be viewed locally but is not analyzed.
 

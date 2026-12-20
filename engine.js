@@ -51,6 +51,13 @@ const Engine = (() => {
     }
     return peaks;
   }
+  // Mean sRGB color from RGBA thumbnail; not light detection or camera calibration.
+  function meanColor(data) {
+    if(!data || !data.length || data.length%4) throw Error('Invalid pixels');
+    const sums=[0,0,0]; let count=0;
+    for(let i=0;i<data.length;i+=4){for(let k=0;k<3;k++) sums[k]+=data[i+k]; count++;}
+    return '#'+sums.map(n=>Math.round(n/count).toString(16).padStart(2,'0')).join('');
+  }
   function targets(p,id) { const g=p.groups.find(g=>g.id===id); return g ? g.members : [id]; }
 
   // Approximate broad frequency energy, not source separation.
@@ -80,6 +87,6 @@ const Engine = (() => {
     const colors=['#61e5d1','#ff6b78','#ffe38f','#78a9ff'], types=['pulse','chase','on','pulse'];
     return p.models.flatMap((m,i)=>Array.from({length:4},(_,j)=>({id:uid(),target:m.id,type:types[(i+j)%4],start:p.duration*j/4,end:p.duration*(j+1)/4,color:colors[(i+j)%4],speed:0.6+i%3*0.3,driver:''})));
   }
-  return {shapes,types,uid,clamp,demo,validate,targets,shiftClip,waveform,bandLevel,scene,plan};
+  return {shapes,types,uid,clamp,demo,validate,targets,shiftClip,waveform,meanColor,bandLevel,scene,plan};
 })();
 if (typeof module !== 'undefined') module.exports=Engine;

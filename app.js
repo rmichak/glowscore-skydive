@@ -140,6 +140,46 @@
   $('play').onclick=()=>{if(playing)pause(); else play().catch(e=>alert('Playback failed: '+e.message));};
   $('rewind').onclick=()=>seek(0);
   $('audioFiles').onchange=async e=>{pause(); const files=[...e.target.files]; for(const f of files){try{const b=await audioContext().decodeAudioData(await f.arrayBuffer()); let t=p.tracks.find(t=>t.name===f.name&&!buffers.has(t.id)); if(!t){t={id:Engine.uid(),name:f.name,audible:p.tracks.length===0}; p.tracks.push(t);} buffers.set(t.id,b); if(b.duration>p.duration)p.duration=Math.min(3600,Math.ceil(b.duration));}catch(err){alert('Could not decode '+f.name+': '+err.message);}} e.target.value=''; persist(); renderAll();};
+  // Manual, local video sampling: a user-selected region, not object detection.
+  $('sampleVideo').onclick=()=>{
+    if(!videoURL){alert('Import a reference video first.'); return;}
+    const url=videoURL, target=targetId, snapshot=JSON.stringify(p);
+    const targetName=(targets().find(t=>t.id===target)||{}).name;
+    if(!targetName){alert('Select a model or group first.'); return;}
+    const d=document.createElement('dialog'), heading=element('h2','','Sample video region');
+    const note=element('p','','Select a rectangle over the lights for '+targetName+'. One average color per second, up to 60 seconds. This is not automatic light detection or a faithful reconstruction.');
+    const wrap=document.createElement('div'); wrap.style.cssText='position:relative;width:min(640px,80vw)';
+    const v=document.createElement('video'); v.muted=true; v.preload='auto'; v.style.cssText='display:block;width:100%;height:auto';
+    const overlay=document.createElement('canvas'); overlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair';
+    const slider=document.createElement('input'); slider.type='range'; slider.min='0'; slider.step='0.1'; slider.value='0'; slider.style.width='100%'; slider.disabled=true;
+    const status=element('p','','Loading video...'), sample=element('button','primary','Sample'), cancel=element('button','','Cancel'); sample.type=cancel.type='button'; sample.disabled=true;
+    let rect=null, anchor=null, busy=false;
+    const point=e=>{const b=overlay.getBoundingClientRect(); return {x:Engine.clamp((e.clientX-b.left)/b.width,0,1),y:Engine.clamp((e.clientY-b.top)/b.height,0,1)};};
+    const draw=()=>{const c=overlay.getContext('2d'); c.clearRect(0,0,overlay.width,overlay.height); if(rect){c.strokeStyle='#00ffff'; c.lineWidth=3; c.strokeRect(rect.x*overlay.width,rect.y*overlay.height,rect.w*overlay.width,rect.h*overlay.height);} };
+    overlay.onpointerdown=e=>{if(busy || v.readyState<2)return; anchor=point(e); overlay.setPointerCapture(e.pointerId);};
+    overlay.onpointermove=e=>{if(!anchor)return; const q=point(e); rect={x:Math.min(anchor.x,q.x),y:Math.min(anchor.y,q.y),w:Math.abs(q.x-anchor.x),h:Math.abs(q.y-anchor.y)}; draw();};
+    overlay.onpointerup=e=>{if(!anchor)return; overlay.onpointermove(e); anchor=null; sample.disabled=!rect || rect.w<0.01 || rect.h<0.01;};
+    overlay.onpointercancel=()=>{anchor=null; rect=null; draw(); sample.disabled=true;};
+    slider.oninput=()=>{if(!busy) v.currentTime=Number(slider.value);};
+    v.onloadedmetadata=()=>{if(!Number.isFinite(v.duration)||!v.videoWidth||!v.videoHeight){status.textContent='Unsupported video';return;} overlay.width=640; overlay.height=Math.max(1,Math.round(640*v.videoHeight/v.videoWidth)); slider.max=String(Math.min(v.duration,60,p.duration)); slider.disabled=false; status.textContent='Drag a rectangle on the frame. Use the slider to inspect another moment.';};
+    v.onerror=()=>{status.textContent='Could not decode this video.'; sample.disabled=true;};
+    function seek(t){return new Promise((resolve,reject)=>{if(Math.abs(v.currentTime-t)<0.0001 && !v.seeking && v.readyState>=2) return resolve(); let timer; const done=()=>{cleanup();resolve();}, fail=()=>{cleanup();reject(Error('Video seek failed'));}, cleanup=()=>{clearTimeout(timer);v.removeEventListener('seeked',done);v.removeEventListener('error',fail);}; v.addEventListener('seeked',done);v.addEventListener('error',fail);timer=setTimeout(fail,8000); try{v.currentTime=t;}catch(e){cleanup();reject(e);} });}
+    sample.onclick=async()=>{
+      if(!rect || rect.w<0.01 || rect.h<0.01)return; busy=true; sample.disabled=true; slider.disabled=true;
+      try{
+        const limit=Math.min(60,v.duration,p.duration); if(!Number.isFinite(limit)||limit<=0||v.readyState<2) throw Error('Video is not ready');
+        const canvas=document.createElement('canvas'); canvas.width=canvas.height=32; const ctx=canvas.getContext('2d',{willReadFrequently:true}); const clips=[];
+        for(let start=0;start<limit;start++){if(!d.open || videoURL!==url || JSON.stringify(p)!==snapshot) throw Error('Project or video changed; sample discarded'); const end=Math.min(start+1,limit); status.textContent='Sampling '+(start+1)+' of '+Math.ceil(limit); await seek((start+end)/2); ctx.drawImage(v,rect.x*v.videoWidth,rect.y*v.videoHeight,rect.w*v.videoWidth,rect.h*v.videoHeight,0,0,32,32); const color=Engine.meanColor(ctx.getImageData(0,0,32,32).data); clips.push({id:Engine.uid(),target,type:'on',start,end,color,speed:1,driver:''});}
+        if(!d.open || videoURL!==url || JSON.stringify(p)!==snapshot) throw Error('Project or video changed; sample discarded');
+        Engine.validate({...p,clips:[...p.clips,...clips]});
+        const review=element('pre'); review.style.cssText='white-space:pre-wrap;max-height:40vh;overflow:auto'; review.textContent=clips.map(c=>`${c.start}-${c.end}s | ${c.color}`).join('\n');
+        const apply=element('button','primary','Add sampled effects'), close=element('button','','Cancel'); apply.type=close.type='button'; close.onclick=()=>d.close();
+        apply.onclick=()=>{try{if(JSON.stringify(p)!==snapshot || videoURL!==url) throw Error('Project or video changed'); Engine.validate({...p,clips:[...p.clips,...clips]}); pause(); p.clips.push(...clips); selected=null; persist(); renderAll(); d.close();}catch(e){alert('Could not apply: '+e.message);}};
+        d.replaceChildren(element('h2','','Review sampled colors'),element('p','','These effects are appended to '+targetName+' and can override overlapping effects. Undo is available in this session.'),review,apply,close); close.focus();
+      }catch(e){if(d.open){status.textContent='Sampling failed: '+e.message; sample.disabled=false; slider.disabled=false; busy=false;}}
+    };
+    cancel.onclick=()=>d.close(); d.onclose=()=>{v.removeAttribute('src');v.load();d.remove();}; wrap.append(v,overlay); d.append(heading,note,wrap,slider,status,sample,cancel); document.body.append(d); v.src=url; d.showModal(); cancel.focus();
+  };
   $('videoFile').onchange=e=>{const f=e.target.files[0]; if(!f)return; if(videoURL)URL.revokeObjectURL(videoURL); videoURL=URL.createObjectURL(f); $('reference').src=videoURL; $('reference').hidden=false; e.target.value='';};
   $('clearVideo').onclick=()=>{const v=$('reference'); v.pause(); v.removeAttribute('src'); v.load(); v.hidden=true; if(videoURL)URL.revokeObjectURL(videoURL); videoURL=null;};
   persist(); renderAll();

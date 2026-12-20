@@ -47,3 +47,6 @@ assert.equal(E.scene(fadeProject,3,()=>0).roof.intensity,0.75);
 assert.equal(E.scene(fadeProject,4,()=>0).roof.intensity,0.5);
 assert.equal(E.scene(fadeProject,6,()=>0).roof.type,'off');
 console.log('Fade tests passed');
+assert.equal(E.meanColor(Uint8Array.from([255,0,0,255,0,0,255,255])),'#800080');
+assert.throws(()=>E.meanColor([]));
+console.log('Video color average tests passed');

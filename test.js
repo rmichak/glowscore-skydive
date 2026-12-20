@@ -10,6 +10,10 @@ assert.throws(()=>E.validate({...p,clips:[{...group,end:61}]}));
 assert.throws(()=>E.validate({...p,groups:[{id:'broken',name:'Broken',members:['missing']}]}));
 const saved=JSON.parse(JSON.stringify(p)); E.validate(saved); assert.deepEqual(saved,p);
 p.clips=E.plan(p); E.validate(p); assert.equal(p.clips.length,p.models.length*4); assert.equal(E.scene(p,30,()=>0).roof.type,'on');
+// Group/model overlap warnings use half-open intervals, matching preview.
+const cases=[{target:'all',start:0,end:3},{target:'roof',start:1,end:2},{target:'left',start:3,end:4},{target:'left',start:1,end:2}];
+assert.deepEqual(E.overlapPairs(p,cases),[[1,2],[1,4]]);
+assert.deepEqual(E.overlapPairs(p,[{target:'roof',start:0,end:1},{target:'roof',start:1,end:2}]),[]);
 console.log('Engine tests passed');
 // Synthetic tones verify the approximate energy bands, not instrument separation.
 const sr=48000, tone=f=>Float32Array.from({length:sr},(_,i)=>0.2*Math.sin(2*Math.PI*f*i/sr));

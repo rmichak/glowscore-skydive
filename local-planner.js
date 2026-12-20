@@ -22,9 +22,15 @@ function parsePlan(raw, project) {
   Engine.validate(project);
   if (typeof raw !== 'string' || raw.length > 1000000) throw Error('Invalid model response');
   const result=JSON.parse(raw);
-  if (!result || !Array.isArray(result.clips) || result.clips.length<1 || result.clips.length>200) throw Error('Expected 1 to 200 clips');
-  const clips=result.clips.map(c=>{
-    if (!c || typeof c !== 'object' || !AI_TYPES.includes(c.type)) throw Error('Invalid AI effect');
+  if (!result || !Array.isArray(result.clips) || result.clips.length<1 || result.clips.length>16) throw Error('Expected 1 to 16 clips');
+  const targets=new Set([...project.models,...project.groups].map(x=>x.id));
+  const clips=result.clips.map((c,i)=>{
+    const prefix='Clip '+(i+1)+': ';
+    if (!c || typeof c !== 'object' || !AI_TYPES.includes(c.type)) throw Error(prefix+'invalid effect type');
+    if (!targets.has(c.target)) throw Error(prefix+'unknown target');
+    if (!Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start<0 || c.end<=c.start || c.end>project.duration) throw Error(prefix+'timing must be within 0-'+project.duration+' seconds with end after start');
+    if (typeof c.color!=='string' || !/^#[0-9a-f]{6}$/i.test(c.color)) throw Error(prefix+'color must be #RRGGBB');
+    if (!Number.isFinite(c.speed) || c.speed<0.1 || c.speed>20) throw Error(prefix+'speed must be between 0.1 and 20');
     return {id:'ai-'+randomUUID(),target:c.target,type:c.type,start:c.start,end:c.end,color:c.color,speed:c.speed,driver:''};
   });
   Engine.validate({...project,clips});

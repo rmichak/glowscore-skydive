@@ -127,7 +127,9 @@
       if(JSON.stringify(p)!==snapshot) throw Error('Project changed while planning; draft discarded.');
       Engine.validate({...p,clips:data.clips});
       const d=document.createElement('dialog'), heading=element('h2','','Review AI draft'), note=element('p','','Applying replaces all existing effects. Review every clip; this does not analyze music or video.');
-      const pre=document.createElement('pre'); pre.style.cssText='white-space:pre-wrap;max-height:45vh;overflow:auto';
+      const pairs=Engine.overlapPairs(p,data.clips);
+    if (pairs.length) note.textContent+=' Overlap on shared models: clips '+pairs.slice(0,8).map(pair=>pair.join(' & ')).join(', ')+(pairs.length>8?' ('+pairs.length+' pairs total)':'')+'. Later-listed clips override earlier ones in preview.';
+    const pre=document.createElement('pre'); pre.style.cssText='white-space:pre-wrap;max-height:45vh;overflow:auto';
       const names=Object.fromEntries(targets().map(t=>[t.id,t.name]));
       pre.textContent=data.clips.map((c,i)=>`${i+1}. ${names[c.target]||c.target} | ${c.start}-${c.end}s | ${c.type} | ${c.color} | speed ${c.speed}`).join('\n');
       const apply=element('button','primary','Replace effects'), cancel=element('button','','Cancel'); apply.type=cancel.type='button';

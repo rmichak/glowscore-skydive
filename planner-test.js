@@ -12,6 +12,15 @@ assert.throws(()=>parsePlan(JSON.stringify({clips:[{target:'missing',type:'on',s
 assert.throws(()=>parsePlan(JSON.stringify({clips:[{target:'roof',type:'audio',start:0,end:1,color:'#ffffff',speed:1}]}),p));
 assert.throws(()=>parsePlan(JSON.stringify({clips:[{target:'roof',type:'on',start:5,end:1,color:'#ffffff',speed:1}]}),p));
 assert.throws(()=>makePrompt(p,'x'.repeat(1001)));
+const sample={target:'roof',type:'on',start:0,end:5,color:'#ffffff',speed:1};
+const rejected=(c,re)=>assert.throws(()=>parsePlan(JSON.stringify({clips:[c]}),p),re);
+rejected({...sample,target:'missing'},/Clip 1: unknown target/);
+rejected({...sample,type:'audio'},/Clip 1: invalid effect type/);
+rejected({...sample,start:60,end:65},/Clip 1: timing must be within 0-60 seconds/);
+rejected({...sample,start:4,end:4},/timing must be within/);
+rejected({...sample,color:'red'},/color must be #RRGGBB/);
+rejected({...sample,speed:0},/speed must be between/);
+assert.throws(()=>parsePlan(JSON.stringify({clips:Array(17).fill(sample)}),p),/Expected 1 to 16 clips/);
 (async()=>{
   let calls=0, result=raw;
   const server=createServer(async (request,format)=>{calls++; assert.deepEqual(format,schema); assert(request.includes(brief)); return result;});

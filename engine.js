@@ -59,6 +59,13 @@ const Engine = (() => {
     return '#'+sums.map(n=>Math.round(n/count).toString(16).padStart(2,'0')).join('');
   }
   function targets(p,id) { const g=p.groups.find(g=>g.id===id); return g ? g.members : [id]; }
+  // Diagnostic only: later clips win on shared models during overlapping intervals.
+  function overlapPairs(p,clips) {
+    const expanded=clips.map(c=>new Set(targets(p,c.target))), pairs=[];
+    for (let i=0;i<clips.length;i++) for (let j=i+1;j<clips.length;j++)
+      if (clips[i].start<clips[j].end && clips[j].start<clips[i].end && [...expanded[i]].some(id=>expanded[j].has(id))) pairs.push([i+1,j+1]);
+    return pairs;
+  }
 
   // Approximate broad frequency energy, not source separation.
   function bandLevel(data, sampleRate, time, band='full') {
@@ -87,6 +94,6 @@ const Engine = (() => {
     const colors=['#61e5d1','#ff6b78','#ffe38f','#78a9ff'], types=['pulse','chase','on','pulse'];
     return p.models.flatMap((m,i)=>Array.from({length:4},(_,j)=>({id:uid(),target:m.id,type:types[(i+j)%4],start:p.duration*j/4,end:p.duration*(j+1)/4,color:colors[(i+j)%4],speed:0.6+i%3*0.3,driver:''})));
   }
-  return {shapes,types,uid,clamp,demo,validate,targets,shiftClip,waveform,meanColor,bandLevel,scene,plan};
+  return {shapes,types,uid,clamp,demo,validate,targets,overlapPairs,shiftClip,waveform,meanColor,bandLevel,scene,plan};
 })();
 if (typeof module !== 'undefined') module.exports=Engine;

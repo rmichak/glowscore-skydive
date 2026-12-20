@@ -114,6 +114,28 @@
   $('addClip').onclick=()=>{if(!targetId)return; const start=Math.max(0,Math.min(pos,p.duration-0.1)), c={id:Engine.uid(),target:targetId,type:'on',start:Math.round(start*10)/10,end:Math.min(p.duration,Math.round((start+5)*10)/10),color:'#61e5d1',speed:1,driver:''}; if(c.end<=c.start)c.end=p.duration; p.clips.push(c); selected=c.id; persist(); renderAll();};
   $('effectForm').onsubmit=e=>{e.preventDefault(); const c=current(); if(!c)return; const next={...c,target:$('target').value,type:$('effectType').value,start:Number($('start').value),end:Number($('end').value),color:$('color').value,speed:Number($('speed').value),driver:$('driver').value,band:$('band').value}; try{Engine.validate({...p,clips:p.clips.map(x=>x.id===c.id?next:x)}); Object.assign(c,next); targetId=c.target; persist(); renderAll();}catch(err){$('formError').textContent=err.message+' check times, speed and target.';}};
   $('deleteClip').onclick=()=>{p.clips=p.clips.filter(c=>c.id!==selected); selected=null; persist(); renderAll();};
+  // The optional planner only runs on the loopback Node server. Review before replacement.
+  $('aiPlan').onclick=async()=>{
+    if(location.origin!=='http://127.0.0.1:8768') { alert('Start node server.js and open http://127.0.0.1:8768 for the optional local planner.'); return; }
+    const brief=prompt('Describe the lighting plan (up to 1000 characters). Model and group names and this brief are sent to the local Ollama service; no media is analyzed.','');
+    if(brief===null) return;
+    if(brief.length>1000) { alert('Brief is too long.'); return; }
+    const snapshot=JSON.stringify(p); $('aiPlan').disabled=true;
+    try {
+      const r=await fetch('/api/ai-plan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({project:p,brief})});
+      const data=await r.json(); if(!r.ok) throw Error(data.error||'Planner failed');
+      if(JSON.stringify(p)!==snapshot) throw Error('Project changed while planning; draft discarded.');
+      Engine.validate({...p,clips:data.clips});
+      const d=document.createElement('dialog'), heading=element('h2','','Review AI draft'), note=element('p','','Applying replaces all existing effects. Review every clip; this does not analyze music or video.');
+      const pre=document.createElement('pre'); pre.style.cssText='white-space:pre-wrap;max-height:45vh;overflow:auto';
+      const names=Object.fromEntries(targets().map(t=>[t.id,t.name]));
+      pre.textContent=data.clips.map((c,i)=>`${i+1}. ${names[c.target]||c.target} | ${c.start}-${c.end}s | ${c.type} | ${c.color} | speed ${c.speed}`).join('\n');
+      const apply=element('button','primary','Replace effects'), cancel=element('button','','Cancel'); apply.type=cancel.type='button';
+      cancel.onclick=()=>d.close(); apply.onclick=()=>{ if(JSON.stringify(p)!==snapshot){alert('Project changed; draft discarded.'); d.close(); return;} try{Engine.validate({...p,clips:data.clips}); pause(); p.clips=data.clips; selected=null; persist(); renderAll(); d.close();}catch(e){alert('Invalid draft: '+e.message);} };
+      d.onclose=()=>d.remove(); d.append(heading,note,pre,apply,cancel); document.body.append(d); d.showModal(); cancel.focus();
+    } catch(e) { alert('Local AI draft unavailable: '+e.message); }
+    finally { $('aiPlan').disabled=false; }
+  };
   $('autoPlan').onclick=()=>{if(p.clips.length&&!confirm('Replace all effects with a rule-based starter plan?'))return; p.clips=Engine.plan(p); selected=null; persist(); renderAll();};
   $('play').onclick=()=>{if(playing)pause(); else play().catch(e=>alert('Playback failed: '+e.message));};
   $('rewind').onclick=()=>seek(0);

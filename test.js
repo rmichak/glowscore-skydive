@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict'), E=require('./engine');
+const p=E.demo(); E.validate(p); assert.equal(p.models.length,8);
+const group={id:'c1',target:'all',type:'on',start:1,end:2,color:'#ff0000',speed:1,driver:''};
+p.clips.push(group); assert.equal(E.scene(p,1,()=>0).roof.color,'#ff0000'); assert.equal(E.scene(p,2,()=>0).roof.type,'off');
+p.clips.push({id:'c2',target:'roof',type:'audio',start:1,end:2,color:'#00ff00',speed:1,driver:''});
+assert.equal(E.scene(p,1.5,()=>0.4).roof.intensity,0.4); assert.equal(E.scene(p,1.5,()=>0).left.color,'#ff0000');
+assert.throws(()=>E.validate({...p,clips:[{...group,target:'missing'}]}));
+assert.throws(()=>E.validate({...p,clips:[{...group,end:61}]}));
+assert.throws(()=>E.validate({...p,groups:[{id:'broken',name:'Broken',members:['missing']}]}));
+const saved=JSON.parse(JSON.stringify(p)); E.validate(saved); assert.deepEqual(saved,p);
+p.clips=E.plan(p); E.validate(p); assert.equal(p.clips.length,p.models.length*4); assert.equal(E.scene(p,30,()=>0).roof.type,'on');
+console.log('Engine tests passed');

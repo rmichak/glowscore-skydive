@@ -1,0 +1,28 @@
+# GlowScore Studio
+An experimental, local-first browser sequencer built independently for an xLights alternative comparison. This is a prototype, not a replacement for xLights and not production-ready.
+
+## Run
+Requires a modern browser and Python 3 for the local static server. From this directory run:
+```
+python3 -m http.server 8765 --bind 127.0.0.1
+```
+Open http://127.0.0.1:8765/ in Chrome. The app does not require dependencies or a backend. Stop the server with Ctrl-C. Node.js is only needed for tests: `node test.js` and `node --check app.js`.
+
+## What works
+- A sample house, shape models and groups; add, rename, edit geometry/membership, remove and undo in the current session. The preview is illustrative, not a calibrated pixel model.
+- Timeline effects (on, pulse, chase and audio-driven intensity), with target, start, end, color, speed and optional imported audio track. Select a row and add an effect; select a clip to edit it. Overlapping clips resolve in array order (later clips win).
+- Playback with imported audio and a visual playhead. An audio-driven effect uses the selected track's measured amplitude. Multiple separately prepared audio files can be imported; this is not source separation.
+- A deterministic rule-based starter plan, explicitly not AI. It replaces effects after confirmation.
+- Local browser storage of project metadata and explicit JSON export/open. Media bytes are not saved in the JSON or browser storage; reconnect tracks after reopening. Reference video can be viewed locally but is not analyzed.
+
+## Important gaps
+No xLights import/export, controller mapping or live output, scheduling, pixel-level rendering, source separation, AI planning, or video analysis/mimicry. Labeling these as implemented would be misleading. The project format is specific to this prototype. It cannot safely run a physical show. Do not rely on browser storage as a backup; export JSON and keep copies of original show files. User media is not bundled in this repository.
+
+## Reliability and tradeoffs
+JSON input is validated and bounded; media is decoded in memory and browser storage may be cleared or hit quota. Undo is a bounded in-memory history and does not survive reload. Playback timing, large shows, browser compatibility, accessibility and crash recovery are not comprehensively tested. A web UI offers portability and easy iteration, but hardware output, durable storage, long-running schedules, media processing and low-latency sync need a carefully designed local service or native companion. A native app could simplify device and file access but has distribution and platform costs. Neither approach is inherently robust without fault testing.
+
+## Tests
+`node test.js` exercises project validation, effect boundary and group/target resolution, JSON round-trip and starter-plan generation. Manual Chrome smoke tests used a synthetic three-second WAV: an audio-driven roof effect responded during playback and stopped after audio ended. JSON export/reopen retained metadata and required media reconnection; remove and undo restored a sample model and clip; editing updated its row. These checks are limited and do not establish production reliability or xLights parity.
+
+## Next steps
+Specify a versioned project schema and migration strategy, durable media references and recovery; add integration tests and performance budgets; build real pixel models and non-destructive xLights import/export with round-trip fixtures; isolate hardware output with simulation, channel validation and failsafes; design scheduling; introduce consent-aware local stem separation, AI plan validation and video analysis with provenance and review. Test each capability on copies of real shows and compare against documented fixtures before claiming parity.

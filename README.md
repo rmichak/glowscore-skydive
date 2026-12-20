@@ -26,3 +26,5 @@ JSON input is validated and bounded; media is decoded in memory and browser stor
 
 ## Next steps
 Specify a versioned project schema and migration strategy, durable media references and recovery; add integration tests and performance budgets; build real pixel models and non-destructive xLights import/export with round-trip fixtures; isolate hardware output with simulation, channel validation and failsafes; design scheduling; introduce consent-aware local stem separation, AI plan validation and video analysis with provenance and review. Test each capability on copies of real shows and compare against documented fixtures before claiming parity.
+
+If an existing locally saved project is unreadable, the app preserves it and offers a raw recovery download. Changes to the fallback project are not saved until explicitly replacing the unreadable value via New or Open. A local-storage read failure also blocks writes. Keep separate exported backups; this is not a substitute for reliable storage.

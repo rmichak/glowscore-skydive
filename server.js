@@ -1,6 +1,6 @@
 'use strict';
 const http=require('node:http'), fs=require('node:fs/promises'), path=require('node:path');
-const {MODEL,makePrompt,parsePlan}=require('./local-planner');
+const {MODEL,makePrompt,makeSchema,parsePlan}=require('./local-planner');
 const files={'/':'index.html','/index.html':'index.html','/app.js':'app.js','/engine.js':'engine.js','/style.css':'style.css'};
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
 async function readLimited(stream, limit) {
@@ -8,12 +8,12 @@ async function readLimited(stream, limit) {
   for await (const part of stream) { size+=part.length; if(size>limit) throw Error('Request or response too large'); chunks.push(part); }
   return Buffer.concat(chunks).toString('utf8');
 }
-async function ollama(prompt) {
+async function ollama(prompt,format) {
   const tags=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(5000)});
   if(!tags.ok) throw Error('Local Ollama is unavailable');
   const list=JSON.parse(await readLimited(tags.body,1000000));
   if(!list.models?.some(m=>m.name===MODEL && Number(m.size)>0)) throw Error('The local model '+MODEL+' is not installed');
-  const r=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:MODEL,prompt,format:'json',stream:false}),signal:AbortSignal.timeout(120000)});
+  const r=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({model:MODEL,prompt,format,stream:false,options:{temperature:0.2,num_predict:2048}}),signal:AbortSignal.timeout(120000)});
   const data=JSON.parse(await readLimited(r.body,2000000));
   if(!r.ok || typeof data.response!=='string') throw Error('Local model did not return a plan');
   return data.response;
@@ -29,7 +29,7 @@ function createServer(generate=ollama) {
       if(req.headers.origin!=='http://'+host || !/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) return send(403,JSON.stringify({error:'Same-origin JSON required'}));
       const input=JSON.parse(await readLimited(req,1000000));
       const prompt=makePrompt(input.project,input.brief);
-      const clips=parsePlan(await generate(prompt),input.project);
+      const clips=parsePlan(await generate(prompt,makeSchema(input.project)),input.project);
       return send(200,JSON.stringify({clips}));
     } catch(e) { return send(400,JSON.stringify({error:String(e.message||'Planning failed').slice(0,300)})); }
   });

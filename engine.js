@@ -27,10 +27,20 @@ const Engine = (() => {
     p.models.forEach(m=>{ checkId(m); checkName(m); if (!shapes.includes(m.shape) || !['x','y','w','h'].every(k=>Number.isFinite(m[k])) || m.w<=0 || m.h<=0) throw Error('Invalid model'); });
     const modelIds = new Set(p.models.map(m=>m.id));
     p.groups.forEach(g=>{ checkId(g); checkName(g); if (!Array.isArray(g.members) || g.members.some(id=>!modelIds.has(id))) throw Error('Invalid group'); });
-    p.tracks.forEach(t=>{ checkId(t); checkName(t); });
+    p.tracks.forEach(t=>{ checkId(t); checkName(t); if(t.hash!==undefined && (typeof t.hash!=='string' || !/^[0-9a-f]{64}$/.test(t.hash))) throw Error('Invalid track fingerprint'); });
     const targets = new Set([...modelIds,...p.groups.map(g=>g.id)]), tracks = new Set(p.tracks.map(t=>t.id));
     p.clips.forEach(c=>{ checkId(c); if (!targets.has(c.target) || !types.includes(c.type) || !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start<0 || c.end<=c.start || c.end>p.duration || !Number.isFinite(c.speed) || c.speed<0.1 || c.speed>20 || !/^#[0-9a-f]{6}$/i.test(c.color) || (c.driver && !tracks.has(c.driver)) || (c.band && !['full','bass','mid','treble'].includes(c.band))) throw Error('Invalid effect'); });
     return p;
+  }
+  // Match detached media conservatively; legacy name-only matches require explicit consent.
+  function reconnectCandidate(tracks,connected,name,hash) {
+    const matches=tracks.filter(t=>t.name===name && !connected.has(t.id));
+    const verified=matches.filter(t=>t.hash===hash);
+    if(verified.length) return {kind:'verified',id:verified[0].id};
+    const legacy=matches.filter(t=>t.hash===undefined);
+    if(matches.length===1 && legacy.length===1) return {kind:'legacy',id:legacy[0].id};
+    if(matches.length) return {kind:legacy.length?'ambiguous':'mismatch'};
+    return {kind:'new'};
   }
   // Move an effect within the show, snapping its start to tenths while preserving length.
   function shiftClip(c,delta,duration) {
@@ -94,6 +104,6 @@ const Engine = (() => {
     const colors=['#61e5d1','#ff6b78','#ffe38f','#78a9ff'], types=['pulse','chase','on','pulse'];
     return p.models.flatMap((m,i)=>Array.from({length:4},(_,j)=>({id:uid(),target:m.id,type:types[(i+j)%4],start:p.duration*j/4,end:p.duration*(j+1)/4,color:colors[(i+j)%4],speed:0.6+i%3*0.3,driver:''})));
   }
-  return {shapes,types,uid,clamp,demo,validate,targets,overlapPairs,shiftClip,waveform,meanColor,bandLevel,scene,plan};
+  return {shapes,types,uid,clamp,demo,validate,targets,overlapPairs,reconnectCandidate,shiftClip,waveform,meanColor,bandLevel,scene,plan};
 })();
 if (typeof module !== 'undefined') module.exports=Engine;

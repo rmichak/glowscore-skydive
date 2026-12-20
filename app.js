@@ -149,13 +149,24 @@
     const discard=()=>{if(token===audioImportToken)alert('Project changed while importing audio; remaining files were discarded.');};
     try {
       for(const f of files){
-        let b;
-        try { b=await audioContext().decodeAudioData(await f.arrayBuffer()); }
-        catch(err){ if(!current()){discard();return;} alert('Could not decode '+f.name+': '+err.message); continue; }
-        if(!current()){discard();return;}
-        let t=p.tracks.find(t=>t.name===f.name&&!buffers.has(t.id));
-        if(!t){t={id:Engine.uid(),name:f.name,audible:p.tracks.length===0};p.tracks.push(t);}
-        buffers.set(t.id,b); if(b.duration>p.duration)p.duration=Math.min(3600,Math.ceil(b.duration));
+        let b, hash;
+      try {
+        const bytes=await f.arrayBuffer();
+        if(!globalThis.crypto || !globalThis.crypto.subtle) throw Error('SHA-256 requires a secure local context');
+        const digest=await globalThis.crypto.subtle.digest('SHA-256',bytes);
+        hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+        b=await audioContext().decodeAudioData(bytes);
+      } catch(err){ if(!current()){discard();return;} alert('Could not fingerprint or decode '+f.name+': '+err.message); continue; }
+      if(!current()){discard();return;}
+      const match=Engine.reconnectCandidate(p.tracks,buffers,f.name,hash);
+      if(match.kind==='mismatch'){alert('File '+f.name+' has the same name as a detached saved track but different content. It was not connected. Reconnect the original or rename the new file.');continue;}
+      if(match.kind==='ambiguous'){alert('Multiple detached tracks named '+f.name+' include legacy entries without fingerprints. Reconnection is ambiguous; this file was not connected.');continue;}
+      if(match.kind==='legacy' && !confirm('The saved track '+f.name+' predates fingerprinting. Its content cannot be verified. Reconnect this file to it?')) continue;
+      if(!current()){discard();return;}
+      let t=match.id && p.tracks.find(t=>t.id===match.id);
+      if(!t){t={id:Engine.uid(),name:f.name,audible:p.tracks.length===0,hash};p.tracks.push(t);}
+      else if(!t.hash)t.hash=hash;
+      buffers.set(t.id,b); if(b.duration>p.duration)p.duration=Math.min(3600,Math.ceil(b.duration));
         persist(); renderAll(); snapshot=JSON.stringify(p);
       }
     } finally { if(token===audioImportToken)e.target.value=''; }

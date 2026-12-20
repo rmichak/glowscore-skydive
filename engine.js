@@ -38,6 +38,19 @@ const Engine = (() => {
     const length=c.end-c.start, start=clamp(Math.round((c.start+delta)*10)/10,0,duration-length);
     return {...c,start,end:Math.min(duration,start+length)};
   }
+  // Coarse bounded first-channel envelope for timeline guidance, not transient-accurate.
+  function waveform(data,bins=512) {
+    if (!data || !Number.isInteger(bins) || bins<1 || bins>2048) throw Error('Invalid waveform input');
+    const peaks=new Float32Array(bins), n=data.length;
+    for (let i=0;i<bins;i++) {
+      const start=Math.floor(i*n/bins), end=Math.floor((i+1)*n/bins);
+      if (end<=start) continue;
+      const stride=Math.max(1,Math.ceil((end-start)/64)); let peak=0;
+      for(let j=start;j<end;j+=stride) peak=Math.max(peak,Math.abs(data[j])||0);
+      peaks[i]=Math.min(1,peak);
+    }
+    return peaks;
+  }
   function targets(p,id) { const g=p.groups.find(g=>g.id===id); return g ? g.members : [id]; }
 
   // Approximate broad frequency energy, not source separation.
@@ -67,6 +80,6 @@ const Engine = (() => {
     const colors=['#61e5d1','#ff6b78','#ffe38f','#78a9ff'], types=['pulse','chase','on','pulse'];
     return p.models.flatMap((m,i)=>Array.from({length:4},(_,j)=>({id:uid(),target:m.id,type:types[(i+j)%4],start:p.duration*j/4,end:p.duration*(j+1)/4,color:colors[(i+j)%4],speed:0.6+i%3*0.3,driver:''})));
   }
-  return {shapes,types,uid,clamp,demo,validate,targets,shiftClip,bandLevel,scene,plan};
+  return {shapes,types,uid,clamp,demo,validate,targets,shiftClip,waveform,bandLevel,scene,plan};
 })();
 if (typeof module !== 'undefined') module.exports=Engine;

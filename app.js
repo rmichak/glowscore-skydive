@@ -2,7 +2,7 @@
 (() => {
   const $ = id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
   let p, targetId, selected=null, pos=0, playing=false, clockStart=0, offset=0, raf=0, context=null, sources=[], videoURL=null;
-  const buffers=new Map(), gains=new Map();
+  const buffers=new Map(), gains=new Map(), waveCache=new WeakMap();
   let recoveryRaw=null, readFailed=false, recoveryButton=null;
   try { const raw=localStorage.getItem('glowscore.project'); if(raw===null) p=Engine.demo(); else { try { p=Engine.validate(JSON.parse(raw)); } catch (_) { recoveryRaw=raw; p=Engine.demo(); } } } catch (_) { readFailed=true; p=Engine.demo(); }
   targetId=p.models[0]?.id || p.groups[0]?.id;
@@ -48,6 +48,20 @@
   }
   function renderTimeline() {
     $('timeline').replaceChildren();
+    for (const t of p.tracks) {
+      const buffer=buffers.get(t.id), row=element('div','timeline-row'), label=element('div','timeline-label','Audio: '+t.name+(buffer?'':' (reconnect)')), lane=element('div','lane');
+      lane.title=buffer?'Coarse first-channel waveform; click to seek':'Reconnect audio to see its waveform; click to seek';
+      lane.onclick=e=>{const r=lane.getBoundingClientRect(); seek(Engine.clamp((e.clientX-r.left)/r.width,0,1)*p.duration);};
+      if(buffer) {
+        let peaks=waveCache.get(buffer); if(!peaks){peaks=Engine.waveform(buffer.getChannelData(0)); waveCache.set(buffer,peaks);}
+        const canvas=document.createElement('canvas'); canvas.width=1024; canvas.height=28; canvas.className='waveform'; const ctx=canvas.getContext('2d');
+        ctx.fillStyle='#66b5c3'; const dx=canvas.width*buffer.duration/p.duration/peaks.length;
+        for(let i=0;i<peaks.length;i++){const x=i*dx; if(x>=canvas.width)break; const h=peaks[i]*13; ctx.fillRect(x,14-h,Math.max(1,dx),Math.max(1,2*h));}
+        lane.append(canvas);
+      }
+      const head=element('div','playhead'); head.style.left=(100*pos/p.duration)+'%'; lane.append(head); row.append(label,lane); $('timeline').append(row);
+    }
+
     for(const t of targets()) { const row=element('div','timeline-row'), label=element('div','timeline-label',t.name), lane=element('div','lane'); lane.title='Click to seek'; lane.onclick=e=>{const r=lane.getBoundingClientRect(); seek(Engine.clamp((e.clientX-r.left)/r.width,0,1)*p.duration);}; for(const c of p.clips.filter(c=>c.target===t.id)) {const b=element('button','clip'+(c.id===selected?' selected':''),c.type); b.type='button'; b.style.left=(100*c.start/p.duration)+'%'; b.style.width=(100*(c.end-c.start)/p.duration)+'%'; b.style.background=c.color; b.onclick=e=>{e.stopPropagation(); if(b.dataset.dragged==='1'){delete b.dataset.dragged; return;} selected=c.id; targetId=c.target; renderAll();}; enableClipDrag(b,c,lane); lane.append(b);} const head=element('div','playhead'); head.style.left=(100*pos/p.duration)+'%'; lane.append(head); row.append(label,lane); $('timeline').append(row); }
   }
   function renderForm() {

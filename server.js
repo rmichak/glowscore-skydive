@@ -28,9 +28,18 @@ function createServer(generate=ollama) {
       if(req.method!=='POST' || req.url!=='/api/ai-plan') return send(404,JSON.stringify({error:'Not found'}));
       if(req.headers.origin!=='http://'+host || !/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')) return send(403,JSON.stringify({error:'Same-origin JSON required'}));
       const input=JSON.parse(await readLimited(req,1000000));
-      const prompt=makePrompt(input.project,input.brief);
-      const clips=parsePlan(await generate(prompt,makeSchema(input.project)),input.project);
-      return send(200,JSON.stringify({clips}));
+      const prompt=makePrompt(input.project,input.brief), schema=makeSchema(input.project);
+      let clips, attempts=1;
+      const raw=await generate(prompt,schema);
+      try { clips=parsePlan(raw,input.project); }
+      catch(first) {
+        attempts=2;
+        const reason=/^Clip \d+: timing must be within/.test(first.message) ? 'A clip had invalid timing. Use fewer or longer clips, all within the show duration.' : 'The previous draft had invalid JSON or fields. Follow the schema exactly.';
+        const retry=await generate(prompt+'\n'+reason+' Return a new complete JSON plan.',schema);
+        try { clips=parsePlan(retry,input.project); }
+        catch(last) { throw Error('Two drafts failed validation; last: '+last.message); }
+      }
+      return send(200,JSON.stringify({clips,attempts}));
     } catch(e) { return send(400,JSON.stringify({error:String(e.message||'Planning failed').slice(0,300)})); }
   });
   return server;

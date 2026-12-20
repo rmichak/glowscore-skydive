@@ -22,8 +22,8 @@ rejected({...sample,color:'red'},/color must be #RRGGBB/);
 rejected({...sample,speed:0},/speed must be between/);
 assert.throws(()=>parsePlan(JSON.stringify({clips:Array(17).fill(sample)}),p),/Expected 1 to 16 clips/);
 (async()=>{
-  let calls=0, result=raw;
-  const server=createServer(async (request,format)=>{calls++; assert.deepEqual(format,schema); assert(request.includes(brief)); return result;});
+  let calls=0, result=raw, requests=[];
+  const server=createServer(async (request,format)=>{calls++; assert.deepEqual(format,schema); assert(request.includes(brief)); requests.push(request); return typeof result==='function'?result(calls):result;});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   try {
     const base='http://127.0.0.1:'+server.address().port;
@@ -34,7 +34,10 @@ assert.throws(()=>parsePlan(JSON.stringify({clips:Array(17).fill(sample)}),p),/E
     assert.equal((await fetch(base+'/api/ai-plan',{method:'POST',headers:{origin:'http://evil.example','content-type':'application/json'},body:payload})).status,403);
     const opts={method:'POST',headers:{origin:base,'content-type':'application/json'},body:payload};
     const ok=await fetch(base+'/api/ai-plan',opts); assert.equal(ok.status,200); assert.equal((await ok.json()).clips[0].target,'roof'); assert.equal(calls,1);
-    result='{"clips":[]}'; assert.equal((await fetch(base+'/api/ai-plan',opts)).status,400);
+    result='{"clips":[]}'; const bad=await fetch(base+'/api/ai-plan',opts); assert.equal(bad.status,400); assert.match((await bad.json()).error,/Two drafts failed validation/); assert.equal(calls,3);
+    calls=0; requests=[]; result=n=>n===1?JSON.stringify({clips:[{...sample,start:60,end:65}]}):raw;
+    const retry=await fetch(base+'/api/ai-plan',opts); const retried=await retry.json(); assert.equal(retry.status,200); assert.equal(retried.attempts,2); assert.equal(calls,2); assert.match(requests[1],/invalid timing/);
+    calls=0; result=()=>{throw Error('offline');}; assert.equal((await fetch(base+'/api/ai-plan',opts)).status,400); assert.equal(calls,1);
     console.log('Local planner mock and validation tests passed');
   } finally { await new Promise(resolve=>server.close(resolve)); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

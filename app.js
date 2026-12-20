@@ -120,14 +120,15 @@
     const brief=prompt('Describe the lighting plan (up to 1000 characters). Model and group names and this brief are sent to the local Ollama service; no media is analyzed.','');
     if(brief===null) return;
     if(brief.length>1000) { alert('Brief is too long.'); return; }
-    const snapshot=JSON.stringify(p); $('aiPlan').disabled=true;
+    const snapshot=JSON.stringify(p), aiButton=$('aiPlan'), aiLabel=aiButton.textContent; aiButton.disabled=true; aiButton.textContent='Planning locally...';
     try {
       const r=await fetch('/api/ai-plan',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({project:p,brief})});
       const data=await r.json(); if(!r.ok) throw Error(data.error||'Planner failed');
       if(JSON.stringify(p)!==snapshot) throw Error('Project changed while planning; draft discarded.');
       Engine.validate({...p,clips:data.clips});
       const d=document.createElement('dialog'), heading=element('h2','','Review AI draft'), note=element('p','','Applying replaces all existing effects. Review every clip; this does not analyze music or video.');
-      const pairs=Engine.overlapPairs(p,data.clips);
+      if (data.attempts===2) note.textContent+=' The first draft failed validation; this is the second attempt.';
+    const pairs=Engine.overlapPairs(p,data.clips);
     if (pairs.length) note.textContent+=' Overlap on shared models: clips '+pairs.slice(0,8).map(pair=>pair.join(' & ')).join(', ')+(pairs.length>8?' ('+pairs.length+' pairs total)':'')+'. Later-listed clips override earlier ones in preview.';
     const pre=document.createElement('pre'); pre.style.cssText='white-space:pre-wrap;max-height:45vh;overflow:auto';
       const names=Object.fromEntries(targets().map(t=>[t.id,t.name]));
@@ -136,7 +137,7 @@
       cancel.onclick=()=>d.close(); apply.onclick=()=>{ if(JSON.stringify(p)!==snapshot){alert('Project changed; draft discarded.'); d.close(); return;} try{Engine.validate({...p,clips:data.clips}); pause(); p.clips=data.clips; selected=null; persist(); renderAll(); d.close();}catch(e){alert('Invalid draft: '+e.message);} };
       d.onclose=()=>d.remove(); d.append(heading,note,pre,apply,cancel); document.body.append(d); d.showModal(); cancel.focus();
     } catch(e) { alert('Local AI draft unavailable: '+e.message); }
-    finally { $('aiPlan').disabled=false; }
+    finally { aiButton.disabled=false; aiButton.textContent=aiLabel; }
   };
   $('autoPlan').onclick=()=>{if(p.clips.length&&!confirm('Replace all effects with a rule-based starter plan?'))return; p.clips=Engine.plan(p); selected=null; persist(); renderAll();};
   $('play').onclick=()=>{if(playing)pause(); else play().catch(e=>alert('Playback failed: '+e.message));};

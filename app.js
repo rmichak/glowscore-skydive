@@ -3,8 +3,8 @@
   const $ = id=>document.getElementById(id), NS='http://www.w3.org/2000/svg';
   let p, targetId, selected=null, pos=0, playing=false, clockStart=0, offset=0, raf=0, context=null, sources=[], videoURL=null;
   const buffers=new Map(), gains=new Map(), waveCache=new WeakMap();
-  let recoveryRaw=null, readFailed=false, recoveryButton=null;
-  try { const raw=localStorage.getItem('glowscore.project'); if(raw===null) p=Engine.demo(); else { try { p=Engine.validate(JSON.parse(raw)); } catch (_) { recoveryRaw=raw; p=Engine.demo(); } } } catch (_) { readFailed=true; p=Engine.demo(); }
+  let recoveryRaw=null, readFailed=false, recoveryButton=null, storageBaseline=null;
+  try { const raw=localStorage.getItem('glowscore.project'); storageBaseline=raw; if(raw===null) p=Engine.demo(); else { try { p=Engine.validate(JSON.parse(raw)); } catch (_) { recoveryRaw=raw; p=Engine.demo(); } } } catch (_) { readFailed=true; p=Engine.demo(); }
   targetId=p.models[0]?.id || p.groups[0]?.id;
   const history=[], redo=[]; let lastSaved=JSON.stringify(p);
   const targets=()=>[...p.models,...p.groups];
@@ -13,8 +13,19 @@
   function writeStored(data) {
     if(recoveryRaw!==null){ $('saveState').textContent='Unreadable local project preserved; changes not saved'; return; }
     if(readFailed){ $('saveState').textContent='Local storage unavailable; changes not saved'; return; }
-    try { localStorage.setItem('glowscore.project',data); $('saveState').textContent='Saved locally'; } catch(e) { $('saveState').textContent='Not saved: '+e.message; }
+    try {
+      const current=localStorage.getItem('glowscore.project');
+      if(current!==storageBaseline){ $('saveState').textContent='Another tab changed the saved project. Export this tab, then reload; changes not saved.'; return; }
+      localStorage.setItem('glowscore.project',data); storageBaseline=data; $('saveState').textContent='Saved locally';
+    } catch(e) { $('saveState').textContent='Not saved: '+e.message; }
+
   }
+  window.addEventListener('storage',e=>{
+    try { if(e.storageArea!==localStorage)return; } catch (_) { return; }
+    if((e.key==='glowscore.project' || e.key===null) && e.newValue!==storageBaseline && recoveryRaw===null && !readFailed) {
+      $('saveState').textContent='Another tab changed the saved project. Export this tab, then reload; changes not saved.';
+    }
+  });
   function finishRecovery() {
     if(recoveryRaw===null) return true;
     if(!confirm('The local project is unreadable. Download its raw data first if needed. Replace it with this project?')) return false;

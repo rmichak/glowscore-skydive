@@ -22,3 +22,7 @@ Connected tracks get a first-channel sampled envelope aligned to show time. It s
 
 ## Redo (2026-12-20)
 Chrome isolated-origin smoke test: moved a synthetic effect from 10-15 to 20-25 seconds; Undo restored the earlier timing and Redo restored the move. Undo followed by a new effect discarded the redo branch; an attempted redo left the new edit intact. Undo and Redo of that creation worked and the restored project survived reload. History itself is session-only (up to 50 snapshots); it carries project metadata, not audio or video bytes. Media may need reconnecting after history changes. Recovery-mode interactions, quota failures, repeated edits beyond the cap and concurrent tabs remain untested. Node syntax and existing tests passed.
+
+## Concurrent-tab safeguard (2026-12-20)
+A best-effort baseline check prevents a stale tab from overwriting storage when it detects a changed project. Export that tab before reloading to preserve its unsaved edits. This is not a lock or atomic transaction: simultaneous writers, browser crashes, storage clearing and other browsers remain untested. Use one editing tab and keep exported backups.
+Chrome smoke test on an isolated localhost origin: tab A saved a roof effect; tab B loaded it and saved a left-window effect. Tab A showed a conflict warning, then added a right-window effect in memory. Reloading A showed the roof and left-window effects, not the unsaved right-window effect. No real house data was used.

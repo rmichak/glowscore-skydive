@@ -139,7 +139,24 @@
   $('autoPlan').onclick=()=>{if(p.clips.length&&!confirm('Replace all effects with a rule-based starter plan?'))return; p.clips=Engine.plan(p); selected=null; persist(); renderAll();};
   $('play').onclick=()=>{if(playing)pause(); else play().catch(e=>alert('Playback failed: '+e.message));};
   $('rewind').onclick=()=>seek(0);
-  $('audioFiles').onchange=async e=>{pause(); const files=[...e.target.files]; for(const f of files){try{const b=await audioContext().decodeAudioData(await f.arrayBuffer()); let t=p.tracks.find(t=>t.name===f.name&&!buffers.has(t.id)); if(!t){t={id:Engine.uid(),name:f.name,audible:p.tracks.length===0}; p.tracks.push(t);} buffers.set(t.id,b); if(b.duration>p.duration)p.duration=Math.min(3600,Math.ceil(b.duration));}catch(err){alert('Could not decode '+f.name+': '+err.message);}} e.target.value=''; persist(); renderAll();};
+  let audioImportToken=0;
+  $('audioFiles').onchange=async e=>{
+    pause(); const files=[...e.target.files], project=p, token=++audioImportToken; let snapshot=JSON.stringify(p);
+    const current=()=>token===audioImportToken && p===project && JSON.stringify(p)===snapshot;
+    const discard=()=>{if(token===audioImportToken)alert('Project changed while importing audio; remaining files were discarded.');};
+    try {
+      for(const f of files){
+        let b;
+        try { b=await audioContext().decodeAudioData(await f.arrayBuffer()); }
+        catch(err){ if(!current()){discard();return;} alert('Could not decode '+f.name+': '+err.message); continue; }
+        if(!current()){discard();return;}
+        let t=p.tracks.find(t=>t.name===f.name&&!buffers.has(t.id));
+        if(!t){t={id:Engine.uid(),name:f.name,audible:p.tracks.length===0};p.tracks.push(t);}
+        buffers.set(t.id,b); if(b.duration>p.duration)p.duration=Math.min(3600,Math.ceil(b.duration));
+        persist(); renderAll(); snapshot=JSON.stringify(p);
+      }
+    } finally { if(token===audioImportToken)e.target.value=''; }
+  };
   // Manual, local video sampling: a user-selected region, not object detection.
   $('sampleVideo').onclick=()=>{
     if(!videoURL){alert('Import a reference video first.'); return;}

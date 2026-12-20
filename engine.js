@@ -1,6 +1,6 @@
 'use strict';
 const Engine = (() => {
-  const shapes = ['roof','window','arch','tree','line'], types = ['on','pulse','chase','audio'];
+  const shapes = ['roof','window','arch','tree','line'], types = ['on','pulse','chase','audio','fade-in','fade-out'];
   const uid = () => Math.random().toString(36).slice(2,10);
   const clamp = (n,a,b) => Math.max(a,Math.min(b,n));
   function demo() {
@@ -71,7 +71,7 @@ const Engine = (() => {
     for (const c of p.clips) {
       if (time<c.start || time>=c.end) continue;
       const phase=(time-c.start)*c.speed;
-      const intensity=c.type==='pulse' ? 0.15+0.85*(0.5+0.5*Math.sin(phase*2*Math.PI)) : c.type==='audio' ? clamp(level(c.driver,c.band||'full')||0,0,1) : 1;
+      const intensity=c.type==='fade-in' ? clamp((time-c.start)/(c.end-c.start),0,1) : c.type==='fade-out' ? 1-clamp((time-c.start)/(c.end-c.start),0,1) : c.type==='pulse' ? 0.15+0.85*(0.5+0.5*Math.sin(phase*2*Math.PI)) : c.type==='audio' ? clamp(level(c.driver,c.band||'full')||0,0,1) : 1;
       for (const id of targets(p,c.target)) if (result[id]) result[id]={color:c.color,intensity,type:c.type,phase};
     }
     return result;

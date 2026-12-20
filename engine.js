@@ -32,6 +32,12 @@ const Engine = (() => {
     p.clips.forEach(c=>{ checkId(c); if (!targets.has(c.target) || !types.includes(c.type) || !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start<0 || c.end<=c.start || c.end>p.duration || !Number.isFinite(c.speed) || c.speed<0.1 || c.speed>20 || !/^#[0-9a-f]{6}$/i.test(c.color) || (c.driver && !tracks.has(c.driver)) || (c.band && !['full','bass','mid','treble'].includes(c.band))) throw Error('Invalid effect'); });
     return p;
   }
+  // Move an effect within the show, snapping its start to tenths while preserving length.
+  function shiftClip(c,delta,duration) {
+    if(!c || !Number.isFinite(c.start) || !Number.isFinite(c.end) || !Number.isFinite(delta) || !Number.isFinite(duration) || c.start<0 || c.end<=c.start || c.end>duration) throw Error('Invalid timing');
+    const length=c.end-c.start, start=clamp(Math.round((c.start+delta)*10)/10,0,duration-length);
+    return {...c,start,end:Math.min(duration,start+length)};
+  }
   function targets(p,id) { const g=p.groups.find(g=>g.id===id); return g ? g.members : [id]; }
 
   // Approximate broad frequency energy, not source separation.
@@ -61,6 +67,6 @@ const Engine = (() => {
     const colors=['#61e5d1','#ff6b78','#ffe38f','#78a9ff'], types=['pulse','chase','on','pulse'];
     return p.models.flatMap((m,i)=>Array.from({length:4},(_,j)=>({id:uid(),target:m.id,type:types[(i+j)%4],start:p.duration*j/4,end:p.duration*(j+1)/4,color:colors[(i+j)%4],speed:0.6+i%3*0.3,driver:''})));
   }
-  return {shapes,types,uid,clamp,demo,validate,targets,bandLevel,scene,plan};
+  return {shapes,types,uid,clamp,demo,validate,targets,shiftClip,bandLevel,scene,plan};
 })();
 if (typeof module !== 'undefined') module.exports=Engine;

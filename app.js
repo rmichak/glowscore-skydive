@@ -35,9 +35,20 @@
     $('tracks').replaceChildren();
     for(const t of p.tracks) { const row=element('div','track'), box=document.createElement('input'); box.type='checkbox'; box.checked=!!t.audible; box.title='Hear this track'; box.onchange=()=>{t.audible=box.checked; if(gains.has(t.id))gains.get(t.id).gain.value=t.audible?1:0; persist();}; const label=element('span','',t.name+(buffers.has(t.id)?'':' (reconnect)')); const del=element('button','', '×'); del.type='button'; del.title='Remove track'; del.onclick=()=>{pause(); p.tracks=p.tracks.filter(x=>x.id!==t.id); p.clips.forEach(c=>{if(c.driver===t.id)c.driver='';}); buffers.delete(t.id); persist(); renderAll();}; row.append(box,label,del); $('tracks').append(row); }
   }
+  function enableClipDrag(b,c,lane) {
+    b.title='Drag horizontally to move (0.1s snap); use the inspector for exact times';
+    b.onpointerdown=e=>{
+      if(e.button!==0) return;
+      const width=lane.getBoundingClientRect().width, x=e.clientX, original={...c}; if(!width) return;
+      let moved=false, preview=original; b.setPointerCapture(e.pointerId);
+      b.onpointermove=ev=>{ if(!moved && Math.abs(ev.clientX-x)<4) return; if(!moved) {moved=true; pause();} b.dataset.dragged='1'; preview=Engine.shiftClip(original,(ev.clientX-x)/width*p.duration,p.duration); b.style.left=(100*preview.start/p.duration)+'%'; };
+      b.onpointerup=()=>{ b.onpointermove=null; if(!moved) return; Object.assign(c,preview); selected=c.id; targetId=c.target; persist(); setTimeout(renderAll,0); };
+      b.onpointercancel=()=>{ b.onpointermove=null; delete b.dataset.dragged; b.style.left=(100*original.start/p.duration)+'%'; };
+    };
+  }
   function renderTimeline() {
     $('timeline').replaceChildren();
-    for(const t of targets()) { const row=element('div','timeline-row'), label=element('div','timeline-label',t.name), lane=element('div','lane'); lane.title='Click to seek'; lane.onclick=e=>{const r=lane.getBoundingClientRect(); seek(Engine.clamp((e.clientX-r.left)/r.width,0,1)*p.duration);}; for(const c of p.clips.filter(c=>c.target===t.id)) {const b=element('button','clip'+(c.id===selected?' selected':''),c.type); b.type='button'; b.style.left=(100*c.start/p.duration)+'%'; b.style.width=(100*(c.end-c.start)/p.duration)+'%'; b.style.background=c.color; b.onclick=e=>{e.stopPropagation(); selected=c.id; targetId=c.target; renderAll();}; lane.append(b);} const head=element('div','playhead'); head.style.left=(100*pos/p.duration)+'%'; lane.append(head); row.append(label,lane); $('timeline').append(row); }
+    for(const t of targets()) { const row=element('div','timeline-row'), label=element('div','timeline-label',t.name), lane=element('div','lane'); lane.title='Click to seek'; lane.onclick=e=>{const r=lane.getBoundingClientRect(); seek(Engine.clamp((e.clientX-r.left)/r.width,0,1)*p.duration);}; for(const c of p.clips.filter(c=>c.target===t.id)) {const b=element('button','clip'+(c.id===selected?' selected':''),c.type); b.type='button'; b.style.left=(100*c.start/p.duration)+'%'; b.style.width=(100*(c.end-c.start)/p.duration)+'%'; b.style.background=c.color; b.onclick=e=>{e.stopPropagation(); if(b.dataset.dragged==='1'){delete b.dataset.dragged; return;} selected=c.id; targetId=c.target; renderAll();}; enableClipDrag(b,c,lane); lane.append(b);} const head=element('div','playhead'); head.style.left=(100*pos/p.duration)+'%'; lane.append(head); row.append(label,lane); $('timeline').append(row); }
   }
   function renderForm() {
     const c=current(); $('emptyInspector').hidden=!!c; $('effectForm').hidden=!c; $('inspectorTitle').textContent=c?'Edit effect':'Choose an effect';

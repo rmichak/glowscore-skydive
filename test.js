@@ -22,3 +22,10 @@ const audio={id:'a',target:'roof',type:'audio',start:0,end:1,color:'#ffffff',spe
 assert.throws(()=>E.validate({...p,clips:[{...audio,band:'vocal'}]}));
 let received; E.scene({...p,clips:[audio]},0.5,(_,band)=>{received=band;return 0.2}); assert.equal(received,'bass');
 console.log('Frequency band tests passed');
+const moving={id:'move-test',start:2.2,end:5.2};
+const shifted=E.shiftClip(moving,1.14,10);
+assert.equal(shifted.start,3.3); assert.ok(Math.abs(shifted.end-6.3)<1e-9); assert.equal(moving.start,2.2);
+assert.equal(E.shiftClip(moving,-99,10).start,0);
+const atEnd=E.shiftClip(moving,99,10); assert.equal(atEnd.start,7); assert.equal(atEnd.end,10);
+assert.throws(()=>E.shiftClip(moving,NaN,10)); assert.throws(()=>E.shiftClip({start:5,end:5},1,10));
+console.log('Shift timing tests passed');

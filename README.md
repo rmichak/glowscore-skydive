@@ -29,6 +29,6 @@ Specify a versioned project schema and migration strategy, durable media referen
 
 If an existing locally saved project is unreadable, the app preserves it and offers a raw recovery download. Changes to the fallback project are not saved until explicitly replacing the unreadable value via New or Open. A local-storage read failure also blocks writes. Keep separate exported backups; this is not a substitute for reliable storage.
 
-Timeline clips can be dragged horizontally (0.1-second snap); use the effect inspector for exact timing. Undo is session-only. See DEVELOPMENT.md for tested and untested cases.
+Timeline clips can be dragged horizontally (0.1-second snap); use the effect inspector for exact timing. Undo and redo are session-only; a new edit clears the redo branch. See DEVELOPMENT.md for tested and untested cases.
 
 Connected audio has a coarse first-channel timeline overview; click its row to seek. This sampled display can miss transients and is not stem separation. Audio must be reconnected after reload.

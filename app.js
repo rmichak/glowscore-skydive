@@ -6,10 +6,10 @@
   let recoveryRaw=null, readFailed=false, recoveryButton=null;
   try { const raw=localStorage.getItem('glowscore.project'); if(raw===null) p=Engine.demo(); else { try { p=Engine.validate(JSON.parse(raw)); } catch (_) { recoveryRaw=raw; p=Engine.demo(); } } } catch (_) { readFailed=true; p=Engine.demo(); }
   targetId=p.models[0]?.id || p.groups[0]?.id;
-  const history=[]; let lastSaved=JSON.stringify(p);
+  const history=[], redo=[]; let lastSaved=JSON.stringify(p);
   const targets=()=>[...p.models,...p.groups];
   const current=()=>p.clips.find(c=>c.id===selected);
-  function persist() { try { Engine.validate(p); const data=JSON.stringify(p); if(data!==lastSaved){history.push(lastSaved); if(history.length>50)history.shift(); lastSaved=data;} writeStored(data); $('undo').disabled=!history.length; } catch(e) { $('saveState').textContent='Not saved: '+e.message; } }
+  function persist() { try { Engine.validate(p); const data=JSON.stringify(p); if(data!==lastSaved){history.push(lastSaved); if(history.length>50)history.shift(); redo.length=0; lastSaved=data;} writeStored(data); $('undo').disabled=!history.length; $('redo').disabled=!redo.length; } catch(e) { $('saveState').textContent='Not saved: '+e.message; } }
   function writeStored(data) {
     if(recoveryRaw!==null){ $('saveState').textContent='Unreadable local project preserved; changes not saved'; return; }
     if(readFailed){ $('saveState').textContent='Local storage unavailable; changes not saved'; return; }
@@ -87,7 +87,9 @@
   function tick() { if(!playing)return; pos=Math.min(p.duration,offset+context.currentTime-clockStart); renderScene(); if(pos>=p.duration){pause(); return;} raf=requestAnimationFrame(tick); }
   function pause() { if(playing){pos=Math.min(p.duration,offset+context.currentTime-clockStart); playing=false; cancelAnimationFrame(raf); stopSources(); $('play').textContent='Play'; renderScene();} }
   function seek(t) { const was=playing; pause(); pos=Engine.clamp(t,0,p.duration); renderScene(); if(was)play().catch(e=>alert(e.message)); }
-  $('undo').onclick=()=>{if(!history.length)return; pause(); p=Engine.validate(JSON.parse(history.pop())); lastSaved=JSON.stringify(p); writeStored(lastSaved); targetId=targets()[0]?.id; selected=null; pos=Math.min(pos,p.duration); $('undo').disabled=!history.length; renderAll();};
+  function restoreHistory(raw) { p=Engine.validate(JSON.parse(raw)); lastSaved=JSON.stringify(p); writeStored(lastSaved); targetId=targets()[0]?.id; selected=null; pos=Math.min(pos,p.duration); $('undo').disabled=!history.length; $('redo').disabled=!redo.length; renderAll(); }
+  $('undo').onclick=()=>{if(!history.length)return; pause(); redo.push(lastSaved); restoreHistory(history.pop());};
+  $('redo').onclick=()=>{if(!redo.length)return; pause(); history.push(lastSaved); if(history.length>50)history.shift(); restoreHistory(redo.pop());};
   $('editTarget').onclick=()=>{const obj=targets().find(t=>t.id===targetId); if(!obj)return; const name=prompt('Name',obj.name); if(name===null)return; const next=JSON.parse(JSON.stringify(p)); const target=[...next.models,...next.groups].find(t=>t.id===targetId); target.name=name.trim(); if('members' in target){const list=next.models.map((m,i)=>`${i+1}: ${m.name}`).join('\n'); const input=prompt('Model numbers, comma separated:\n'+list,target.members.map(id=>next.models.findIndex(m=>m.id===id)+1).join(',')); if(input===null)return; const indexes=input.split(',').map(x=>Number(x.trim())-1); if(indexes.some(i=>!Number.isInteger(i)||i<0||i>=next.models.length)){alert('Invalid model numbers');return;} target.members=[...new Set(indexes.map(i=>next.models[i].id))];} else {const shape=prompt('Shape: '+Engine.shapes.join(', '),target.shape); if(shape===null)return; target.shape=shape; const input=prompt('x,y,width,height',`${target.x},${target.y},${target.w},${target.h}`); if(input===null)return; const n=input.split(',').map(Number); if(n.length!==4){alert('Enter four numbers');return;} [target.x,target.y,target.w,target.h]=n;} try{Engine.validate(next);p=next;persist();renderAll();}catch(e){alert('Invalid change: '+e.message);}};
   $('removeTarget').onclick=()=>{const obj=targets().find(t=>t.id===targetId); if(!obj||!confirm('Remove '+obj.name+' and its effects? You can undo this in this session.'))return; p.models=p.models.filter(m=>m.id!==targetId); p.groups=p.groups.filter(g=>g.id!==targetId); p.groups.forEach(g=>g.members=g.members.filter(id=>id!==targetId)); p.clips=p.clips.filter(c=>c.target!==targetId); targetId=targets()[0]?.id; selected=null; persist(); renderAll();};
   $('projectName').oninput=()=>{p.name=$('projectName').value; persist();};
